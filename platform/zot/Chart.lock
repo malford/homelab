@@ -1,6 +1,6 @@
 dependencies:
 - name: zot
   repository: https://zotregistry.dev/helm-charts
-  version: 0.1.135
-digest: sha256:09d098b36760146db1dc621d489d29c6587089db69adfb9b701c40c7b250d92a
-generated: "2026-11-22T23:03:36.46106759Z"
+  version: 0.1.136
+digest: sha256:df4dbd4a2c53ef355b77114705c98a1d75f475f7a9c860804a164e391a0fe750
+generated: "2026-11-29T23:03:49.84879844Z"
