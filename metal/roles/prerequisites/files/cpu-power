@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Under the performance governor intel_pstate raises the HWP floor to the
+# ceiling, so an idle node holds turbo clocks instead of scaling down.
+set -euo pipefail
+
+governor=powersave
+epp=balance_performance
+
+for cpufreq in /sys/devices/system/cpu/cpu[0-9]*/cpufreq; do
+  if [ -w "$cpufreq/scaling_governor" ]; then
+    echo "$governor" >"$cpufreq/scaling_governor"
+  fi
+  # Absent when intel_pstate runs without HWP.
+  if [ -w "$cpufreq/energy_performance_preference" ]; then
+    echo "$epp" >"$cpufreq/energy_performance_preference"
+  fi
+done

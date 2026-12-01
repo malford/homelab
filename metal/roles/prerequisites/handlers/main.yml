@@ -1,6 +1,12 @@
 - name: Reapply network connection
   ansible.builtin.command: nmcli device reapply {{ network_interface }}
 
+- name: Apply CPU power management
+  ansible.builtin.systemd_service:
+    name: cpu-power.service
+    state: restarted
+    daemon_reload: true
+
 - name: Restart chronyd
   ansible.builtin.service:
     name: chronyd

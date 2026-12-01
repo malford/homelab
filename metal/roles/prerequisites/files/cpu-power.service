@@ -1,0 +1,12 @@
+[Unit]
+Description=Set CPU scaling governor and energy performance preference
+# sysfs resets on every boot, so this has to run on each one.
+ConditionPathExists=/sys/devices/system/cpu/intel_pstate
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/cpu-power
+
+[Install]
+WantedBy=multi-user.target
