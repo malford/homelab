@@ -23,7 +23,7 @@ app-template:
       strategy: Recreate
       containers:
         main:
-          image:
+          image: &image
             repository: ghcr.io/ledfx/ledfx
             tag: "2.2.1"
           args:
@@ -52,6 +52,25 @@ app-template:
             capabilities:
               add:
                 - SYS_NICE
+      # LedFx rejects any Host/Origin it does not recognise and only reads the
+      # list from its own config.json, so seed it before every start.
+      initContainers:
+        allowed-hosts:
+          image: *image
+          command:
+            - python3
+            - -c
+            - |
+              import json, os
+              path = "/home/ledfx/ledfx-config/config.json"
+              config = json.load(open(path)) if os.path.exists(path) else {}
+              config["allowed_hosts"] = [os.environ["HOST"]]
+              config["allowed_origins"] = ["https://" + os.environ["HOST"]]
+              with open(path + ".tmp", "w") as out:
+                  json.dump(config, out, indent=2)
+              os.replace(path + ".tmp", path)
+          env:
+            HOST: &host ledfx.malford.io
       pod:
         securityContext:
           fsGroup: 1000
@@ -69,7 +88,7 @@ app-template:
       annotations:
         cert-manager.io/cluster-issuer: letsencrypt-prod
       hosts:
-        - host: &host ledfx.malford.io
+        - host: *host
           paths:
             - path: /
               pathType: Prefix
@@ -91,6 +110,8 @@ app-template:
       advancedMounts:
         ledfx:
           main:
+            - path: /home/ledfx/ledfx-config
+          allowed-hosts:
             - path: /home/ledfx/ledfx-config
     # Mounted a level above the socket dir: pulseaudio chmods its own runtime
     # dir to 0700 and aborts on a root-owned mountpoint, so it has to create
