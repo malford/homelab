@@ -36,6 +36,9 @@ app-template:
               for f in automations scripts scenes; do
                 [ -f "/config/$f.yaml" ] || echo '[]' > "/config/$f.yaml"
               done
+              # Only chart-managed line in a PVC-owned file, so append, not seed.
+              grep -q '^  packages: !include_dir_named packages$' /config/configuration.yaml ||
+                printf 'homeassistant:\n  packages: !include_dir_named packages\n' >> /config/configuration.yaml
         # Declarative HACS install; replaces upstream's `wget | bash`, which needs
         # unzip that the HA image lacks. See docs/how-to-guides/home-assistant.md.
         init-hacs:
@@ -174,3 +177,10 @@ app-template:
         home-assistant:
           init-config:
             - path: /tmp/seed
+    packages:
+      type: configMap
+      name: home-assistant-packages
+      advancedMounts:
+        home-assistant:
+          main:
+            - path: /config/packages

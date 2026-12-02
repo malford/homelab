@@ -8,6 +8,7 @@ integrations, automations and the user database.
 | --- | --- |
 | Image pin | `apps/home-assistant/values.yaml` (`containers.main.image.tag`) |
 | Config seed | `apps/home-assistant/templates/configmap.yaml` (`configuration.yaml`) |
+| Live config | `apps/home-assistant/files/packages/*.yaml` |
 | HACS pin | `apps/home-assistant/values.yaml` (`initContainers.init-hacs.env.HACS_VERSION`) |
 | State | PVC `home-assistant`, mounted at `/config` |
 | Backups | `system/volsync-backups/values.yaml` |
@@ -30,6 +31,37 @@ changes what a rebuilt PVC starts from, nothing more.
 The init container also seeds empty `automations.yaml`, `scripts.yaml` and
 `scenes.yaml`. `configuration.yaml` `!include`s all three, and Home Assistant
 refuses to start if an included file is missing.
+
+## GitOps-managed config: packages
+
+Because the seed is one-shot, chart-driven config goes through Home Assistant's
+[packages](https://www.home-assistant.io/docs/configuration/packages/) feature
+instead. Any `.yaml` file in `apps/home-assistant/files/packages/` becomes a key
+in the `home-assistant-packages` ConfigMap, mounted read-only at
+`/config/packages` and merged by Home Assistant on every start.
+
+Unlike the seed, this **is** live: commit a file, let ArgoCD sync, restart the
+pod. Adding or changing a package is a one-file diff with no PVC surgery.
+
+Two constraints to respect:
+
+- Packages cannot redefine a key that `configuration.yaml` already sets at the
+  top level, so leave `http:`, `frontend:`, `automation:`, `script:` and
+  `scene:` where they are. Use packages for additive config — template sensors,
+  `recorder:` filters, `customize:`, groups.
+- UI-authored state stays on the PVC. Integrations live in `.storage/` and
+  cannot be expressed here at all; `automations.yaml` and `scripts.yaml` are
+  owned by the UI editor.
+
+The `homeassistant: packages: !include_dir_named packages` line is the one
+chart-managed line inside a PVC-owned file, so `init-config` appends it
+idempotently rather than seeding it — that covers an existing PVC as well as a
+fresh one, and keeps the line defined in exactly one place.
+
+The include is safe when the directory is empty or absent: HA walks it with
+`os.walk`, which yields nothing rather than raising, so `packages` resolves to an
+empty dict. HA also skips entries starting with `.`, which is why the ConfigMap's
+own `..data` symlink does not cause each package to load twice.
 
 ## Why host networking
 
