@@ -10,9 +10,9 @@
 # intel_pstate runs in active mode with HWP on every node, and under the
 # `performance` governor it pins the HWP floor to the ceiling - so an idle node
 # holds turbo clocks instead of dropping to its 0.8 GHz minimum. On the 35W
-# 4-core minis that means a permanently hot chassis and a fan that never
-# settles. `powersave` still turbos under load; it only frees the floor. sysfs
-# resets every boot, so the unit has to own this rather than a one-off write.
+# 4-core Skylake nodes that runs them permanently warm and keeps the fan on a
+# curve it never settles below. `powersave` still turbos under load; it only
+# frees the floor. sysfs resets every boot, so the unit has to own this.
 - name: Install the CPU power management script
   ansible.builtin.copy:
     src: cpu-power
