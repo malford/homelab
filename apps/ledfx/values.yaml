@@ -47,7 +47,7 @@ app-template:
             - -a
             - LedFx
           env:
-            PULSE_SERVER: unix:/pulse/pulseaudio.socket
+            PULSE_SERVER: unix:/pulse/pulse/pulseaudio.socket
           securityContext:
             capabilities:
               add:
@@ -92,11 +92,14 @@ app-template:
         ledfx:
           main:
             - path: /home/ledfx/ledfx-config
+    # Mounted a level above the socket dir: pulseaudio chmods its own runtime
+    # dir to 0700 and aborts on a root-owned mountpoint, so it has to create
+    # .config/pulse itself. Hence the doubled path in PULSE_SERVER.
     pulse:
       type: emptyDir
       advancedMounts:
         ledfx:
           main:
-            - path: /home/ledfx/.config/pulse
+            - path: /home/ledfx/.config
           airplay:
             - path: /pulse
