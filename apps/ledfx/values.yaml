@@ -1,0 +1,102 @@
+app-template:
+  defaultPodOptions:
+    # WLED discovery (mDNS) and AirPlay advertisement both need the node's
+    # network; the cluster VLAN reaches IoT via the gateway mDNS proxy.
+    # Pinned so the address AirPlay clients see stays predictable, and off the
+    # nodes home-assistant already holds hostNetwork ports on.
+    hostNetwork: true
+    dnsPolicy: ClusterFirstWithHostNet
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: kubernetes.io/hostname
+                  operator: In
+                  values:
+                    - metal2v2
+                    - metal3v2
+
+  controllers:
+    ledfx:
+      # hostNetwork + RWO: a second pod cannot start alongside the first.
+      strategy: Recreate
+      containers:
+        main:
+          image:
+            repository: ghcr.io/ledfx/ledfx
+            tag: "2.2.1"
+          args:
+            - --offline
+          env:
+            TZ: "America/New_York"
+          probes:
+            readiness:
+              enabled: true
+            liveness:
+              enabled: true
+        # AirPlay receiver feeding the PulseAudio daemon that LedFx's own
+        # entrypoint starts. Restarts until that socket exists.
+        airplay:
+          image:
+            repository: docker.io/mikebrady/shairport-sync
+            tag: "5.6.3"
+          args:
+            - -o
+            - pulseaudio
+            - -a
+            - LedFx
+          env:
+            PULSE_SERVER: unix:/pulse/pulseaudio.socket
+          securityContext:
+            capabilities:
+              add:
+                - SYS_NICE
+      pod:
+        securityContext:
+          fsGroup: 1000
+
+  service:
+    app:
+      controller: ledfx
+      ports:
+        http:
+          port: 8888
+
+  ingress:
+    app:
+      className: nginx
+      annotations:
+        cert-manager.io/cluster-issuer: letsencrypt-prod
+      hosts:
+        - host: &host ledfx.malford.io
+          paths:
+            - path: /
+              pathType: Prefix
+              service:
+                identifier: app
+                port: http
+      tls:
+        - hosts:
+            - *host
+          secretName: ledfx-tls-certificate
+
+  persistence:
+    config:
+      forceRename: ledfx
+      type: persistentVolumeClaim
+      storageClass: standard-rwo
+      accessMode: ReadWriteOnce
+      size: 1Gi
+      advancedMounts:
+        ledfx:
+          main:
+            - path: /home/ledfx/ledfx-config
+    pulse:
+      type: emptyDir
+      advancedMounts:
+        ledfx:
+          main:
+            - path: /home/ledfx/.config/pulse
+          airplay:
+            - path: /pulse

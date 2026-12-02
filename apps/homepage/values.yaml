@@ -179,6 +179,12 @@ app-template:
                 icon: excalidraw.svg
                 namespace: excalidraw
                 app: excalidraw
+            - LedFx:
+                href: https://ledfx.malford.io
+                description: Audio-reactive LED effects
+                icon: sh-ledfx.png
+                namespace: ledfx
+                app: ledfx
             - Speedtest:
                 href: https://speedtest.malford.io
                 description: Internal network speed test
