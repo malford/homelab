@@ -25,7 +25,7 @@ app-template:
         init-config:
           image:
             repository: docker.io/library/alpine
-            tag: "3.24.4"
+            tag: "3.25.0"
           command:
             - sh
             - -c
@@ -45,7 +45,7 @@ app-template:
           dependsOn: init-config
           image:
             repository: docker.io/library/alpine
-            tag: "3.24.4"
+            tag: "3.25.0"
           env:
             # Source of truth: a UI self-update is reverted on the next pod start.
             HACS_VERSION: "2.0.5"
