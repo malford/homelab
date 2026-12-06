@@ -179,6 +179,61 @@ The `manual` value must change each time to re-trigger. Remove the `manual` key
 to return to the schedule — but note ArgoCD's `selfHeal` will do that for you on
 the next reconcile.
 
+!!! danger "Only if the `ReplicationSource` is not in git"
+
+    `selfHeal` reverting the key is what *should* happen. When it doesn't, a
+    leftover `trigger.manual` silently replaces the schedule forever and
+    `nextSyncTime` disappears while Argo still reports Synced. Before a risky
+    change, prefer the ad-hoc snapshot below — it cannot touch the schedule.
+
+## Snapshot a PVC ad-hoc
+
+A point-in-time safety net before a migration or any other change you cannot
+undo. This is a Ceph RBD snapshot taken in-place: seconds to create, no restic
+round-trip, and no effect on the VolSync schedule. Use it *in addition to* a
+recent scheduled backup, not instead of one — it lives in the same Ceph cluster
+as the volume it protects.
+
+```sh
+cat <<'EOF' | kubectl apply -f -
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshot
+metadata:
+  name: sonarr-pre-change
+  namespace: media
+spec:
+  volumeSnapshotClassName: ceph-block
+  source:
+    persistentVolumeClaimName: sonarr
+EOF
+```
+
+`volumeSnapshotClassName` must match the volume's provisioner — `ceph-block` for
+`standard-rwo` (RBD), `ceph-filesystem` for CephFS. Wait for it to be usable,
+and do not proceed until this prints `true`:
+
+```sh
+kubectl -n media get volumesnapshot sonarr-pre-change \
+  -o jsonpath='{.status.readyToUse}'
+```
+
+The app does not need to be scaled down. The snapshot is crash-consistent, which
+for a SQLite-backed app means it may capture an open write — recoverable via the
+WAL, the same as a power loss.
+
+To roll back, create a PVC with the snapshot as its `dataSource` and swap it in
+exactly as in [restore](#3-swap-it-in) steps 2–3, substituting this snapshot's
+name for the `latestImage` name.
+
+!!! warning "`ceph-block` has `deletionPolicy: Delete`"
+
+    Deleting the `VolumeSnapshot` object deletes the underlying RBD snapshot
+    with it. Keep it until the change is verified, then clean it up — snapshots
+    hold space against the pool, and a divergent one holds more over time.
+
+For the kanidm upgrade ladder this is `-n kanidm` against `data-kanidm-0`; see
+[upgrade kanidm](kanidm-upgrade.md).
+
 ## Inspect a repository
 
 ```sh

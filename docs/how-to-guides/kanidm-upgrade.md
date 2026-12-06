@@ -37,9 +37,9 @@ SSO downtime.
 !!! info "Current position"
 
     `1.5.0` at DL9 since 2026-10-30 — hop 2 of 8 done, verified by web login,
-    Grafana SSO and Gitea SSO. `domain upgrade-check` is already clean for DL10,
-    but the next hop (`1.6.4`) still needs `server.toml` to gain
-    `version = "2"` in the same commit as the tag bump.
+    Grafana SSO and Gitea SSO. `domain upgrade-check` is clean for DL10, and the
+    `1.6.4` hop carries the config v2 migration in the same commit as the tag
+    bump.
 
 Confirm the latest patch in a minor when you reach it. Renovate's ceiling in
 `renovate.json5` is raised one minor per hop by hand, which is what keeps a
@@ -51,12 +51,49 @@ Hops that need more than a tag bump:
 | --- | ---- |
 | 1.4 | OAuth2 strict redirect URI enforcement — cleared 2026-10-30, see preflight |
 | 1.5 | Cookie handling changed — cleared 2026-10-30, no cookie reset was needed |
-| 1.6 | `server.toml` must gain `version = "2"`. Commit it with the tag bump |
+| 1.6 | Config v2 — see below. Legacy still parses, but `version = "2"` and `trust_x_forward_for` together will not |
 | 1.7 | OpenSSL to rustls; OAuth2 client IDs forced lowercase (`dex` already is) |
-| 1.8 | IPv4-in-IPv6 address canonicalisation. We run `trust_x_forward_for = true`, so recheck the client IPs nginx forwards |
+| 1.8 | IPv4-in-IPv6 address canonicalisation. Recheck the `x-forward-for` CIDRs, and drop the `::ffff:` entry if it becomes redundant |
 | 1.9 | `--output json` removed from `kanidmd`, which breaks `scripts/hacks` (`recover-account --output json`). Fix the script on this hop |
 | 1.10 | Full OpenSSL removal in favour of aws-lc-rs. The `kanidm-selfsigned` cert is `dnsNames: [home.arpa]` with the [issues/1227](https://github.com/kanidm/kanidm/issues/1227) TODO still open, so this is the hop most likely to reject it |
 | 1.11 | Passwords capped at 128 characters |
+
+## The 1.6 config v2 hop
+
+1.6.0 added config versioning. An unversioned `server.toml` is still read as
+legacy by both 1.6.4 and 1.7.4, so the tag bump alone would boot — but
+`ServerConfigV2` is `deny_unknown_fields` and has no `trust_x_forward_for`, so
+adding `version = "2"` while that key is still present fails the parse and the
+pod never starts:
+
+```
+Unable to parse config from '"/data/server.toml"': unknown field
+`trust_x_forward_for`, expected one of `version`, ..., `http_client_address_info`
+```
+
+The v2 replacement takes explicit trusted CIDRs instead of a bool. Trust is
+matched against the raw TCP peer address, and `bindaddress = "[::]:443"` is
+dual-stack, so nginx arrives as `::ffff:10.x.x.x` and an IPv4 CIDR alone never
+matches. Both forms of the Cilium pool are needed until the 1.8 canonicalisation
+lands:
+
+```toml
+[http_client_address_info]
+x-forward-for = ["10.0.0.0/8", "::ffff:10.0.0.0/104"]
+```
+
+Getting this wrong is a soft failure, not an outage — kanidm silently ignores
+`X-Forwarded-For` and attributes every login to the nginx pod IP, which skews
+the audit log and lockout accounting. Confirm it from the startup line, which
+echoes the parsed set:
+
+```
+http client address info: x-forward-for [ 10.0.0.0/8 ::ffff:10.0.0.0/104 ]
+```
+
+Also expect every SSO session to be invalidated on this hop: 1.6.0 moved OAuth2
+tokens from fernet to JWE. Use `1.6.4`, not `1.6.0` — 1.6.1 fixed OAuth2 clients
+not loading at startup, and 1.6.3 fixed a legacy config parse regression.
 
 ## Preflight (done 2026-10-30)
 
@@ -140,17 +177,36 @@ kubectl get replicationsource -n kanidm kanidm -o yaml | grep -A5 'status:'
 Note that `kanidmd database backup` is offline-only, so the VolSync snapshot is
 the practical safety net.
 
-**3. Config-test the new binary before it serves.** Worth doing on every hop and
-non-negotiable on 1.6 and 1.10. Scale the StatefulSet to zero, run a one-shot pod
-on the new tag mounting the same PVC and ConfigMap, then scale back:
+**3. Config-test the new binary on a scratch volume.** Worth doing on every hop
+and non-negotiable on 1.6 and 1.10.
+
+!!! danger "Never point `configtest` at `data-kanidm-0`"
+
+    `configtest` is not read-only. It calls `create_server_core(config, true)`,
+    which opens the backend and runs `initialise_helper(DOMAIN_TGT_LEVEL)` before
+    it skips binding the listeners — so it **commits the domain migration**. The
+    logs say `migrate_domain_9_to_10` and `Domain level has been raised` out loud.
+
+    Doing that against the live PVC takes the database up a level while git still
+    pins the old tag, and `selfHeal` then scales the old binary back onto a
+    database it cannot open. That is a restore, not a rollback.
+
+Run it on a throwaway `emptyDir` instead. A fresh database bootstraps and
+migrates in the scratch volume, which is exactly what you want: the live server
+keeps serving, nothing is scaled, Argo has nothing to fight, and the config is
+still fully validated — TOML parse, unknown or renamed fields, domain/origin
+consistency and TLS readability.
 
 ```sh
-kubectl scale sts -n kanidm kanidm --replicas 0
-# one-shot pod on the new tag, mounting data-kanidm-0 and the config ConfigMap
-kanidmd configtest
-kanidmd domain upgrade-check
-kubectl scale sts -n kanidm kanidm --replicas 1
+kubectl -n kanidm create configmap kanidm-configtest --from-file=server.toml=<candidate>
+# one-shot pod on the new tag: emptyDir at /data, that ConfigMap at
+# /data/server.toml, kanidm-selfsigned-certificate at /data/{ca.crt,tls.key}
+kubectl -n kanidm run ... --image=docker.io/kanidm/server:<tag> -- kanidmd configtest
 ```
+
+A pass ends in `This config rocks! 🪨`. Check the `Starting kanidm with TEST
+configuration:` line as well — it echoes the config as parsed, which is the only
+way to catch a key that was accepted but not interpreted as intended.
 
 **4. Ship.** Bump `tag:` in `platform/kanidm/values.yaml` together with that
 hop's config change, then let Argo sync:
