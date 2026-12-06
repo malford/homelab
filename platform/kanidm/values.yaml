@@ -6,19 +6,23 @@ app-template:
         app:
           image:
             repository: docker.io/kanidm/server
-            tag: 1.5.0
+            tag: 1.6.4
   configMaps:
     config:
       data:
         server.toml: |
+          version = "2"
           bindaddress = "[::]:443"
           ldapbindaddress = "[::]:636"
-          trust_x_forward_for = true
           db_path = "/data/kanidm.db"
           tls_chain = "/data/ca.crt"
           tls_key = "/data/tls.key"
           domain = "auth.malford.io"
           origin = "https://auth.malford.io"
+          # Replaces trust_x_forward_for, which config v2 rejects. The mapped
+          # range is required because the [::] bind sees nginx as ::ffff:10.x.
+          [http_client_address_info]
+          x-forward-for = ["10.0.0.0/8", "::ffff:10.0.0.0/104"]
   service:
     app:
       controller: kanidm
