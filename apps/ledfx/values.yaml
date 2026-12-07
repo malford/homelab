@@ -87,6 +87,10 @@ app-template:
       className: nginx
       annotations:
         cert-manager.io/cluster-issuer: letsencrypt-prod
+        # LedFx opens a websocket and sends no heartbeat, so an idle UI hits
+        # nginx's 60s proxy timeout and the frontend pops its "no core" dialog.
+        nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+        nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
       hosts:
         - host: *host
           paths:
