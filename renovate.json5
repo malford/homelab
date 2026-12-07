@@ -54,14 +54,14 @@
     },
     {
       // Kanidm forbids skipping minors - a server reads at most one domain level
-      // back, so 1.5 -> 1.7 cannot migrate. On 1.5.0 (DL9); raise the ceiling one
-      // minor per hop by hand, and only once the hop is verified live. Every hop
+      // back, so 1.6 -> 1.8 cannot migrate. On 1.6.4 (DL10); raise the ceiling
+      // one minor per hop by hand, once the hop is verified live. Every hop
       // is a one-way migration, so no tag bump here is ever a bare merge - check
       // the gate table in docs/how-to-guides/kanidm-upgrade.md first.
       "matchPackageNames": [
         "docker.io/kanidm/server"
       ],
-      "allowedVersions": "<1.7.0",
+      "allowedVersions": "<1.8.0",
       "groupName": null
     },
     {

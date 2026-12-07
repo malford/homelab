@@ -36,10 +36,8 @@ SSO downtime.
 
 !!! info "Current position"
 
-    `1.5.0` at DL9 since 2026-10-30 — hop 2 of 8 done, verified by web login,
-    Grafana SSO and Gitea SSO. `domain upgrade-check` is clean for DL10, and the
-    `1.6.4` hop carries the config v2 migration in the same commit as the tag
-    bump.
+    `1.6.4` at DL10 since 2026-12-06 — hop 3 of 8 done, on config v2. Next is
+    `1.7.4`.
 
 Confirm the latest patch in a minor when you reach it. Renovate's ceiling in
 `renovate.json5` is raised one minor per hop by hand, which is what keeps a
@@ -51,7 +49,7 @@ Hops that need more than a tag bump:
 | --- | ---- |
 | 1.4 | OAuth2 strict redirect URI enforcement — cleared 2026-10-30, see preflight |
 | 1.5 | Cookie handling changed — cleared 2026-10-30, no cookie reset was needed |
-| 1.6 | Config v2 — see below. Legacy still parses, but `version = "2"` and `trust_x_forward_for` together will not |
+| 1.6 | Config v2 — cleared 2026-12-06, see below |
 | 1.7 | OpenSSL to rustls; OAuth2 client IDs forced lowercase (`dex` already is) |
 | 1.8 | IPv4-in-IPv6 address canonicalisation. Recheck the `x-forward-for` CIDRs, and drop the `::ffff:` entry if it becomes redundant |
 | 1.9 | `--output json` removed from `kanidmd`, which breaks `scripts/hacks` (`recover-account --output json`). Fix the script on this hop |
@@ -60,40 +58,30 @@ Hops that need more than a tag bump:
 
 ## The 1.6 config v2 hop
 
-1.6.0 added config versioning. An unversioned `server.toml` is still read as
-legacy by both 1.6.4 and 1.7.4, so the tag bump alone would boot — but
-`ServerConfigV2` is `deny_unknown_fields` and has no `trust_x_forward_for`, so
-adding `version = "2"` while that key is still present fails the parse and the
-pod never starts:
-
-```
-Unable to parse config from '"/data/server.toml"': unknown field
-`trust_x_forward_for`, expected one of `version`, ..., `http_client_address_info`
-```
-
-The v2 replacement takes explicit trusted CIDRs instead of a bool. Trust is
-matched against the raw TCP peer address, and `bindaddress = "[::]:443"` is
-dual-stack, so nginx arrives as `::ffff:10.x.x.x` and an IPv4 CIDR alone never
-matches. Both forms of the Cilium pool are needed until the 1.8 canonicalisation
-lands:
+1.6.0 added config versioning. Legacy still parses in 1.6.4 and 1.7.4, so the
+tag bump alone boots — but `ServerConfigV2` is `deny_unknown_fields` and has no
+`trust_x_forward_for`, so `version = "2"` plus that key fails the parse and the
+pod never starts. The replacement takes trusted CIDRs instead of a bool:
 
 ```toml
 [http_client_address_info]
 x-forward-for = ["10.0.0.0/8", "::ffff:10.0.0.0/104"]
 ```
 
-Getting this wrong is a soft failure, not an outage — kanidm silently ignores
-`X-Forwarded-For` and attributes every login to the nginx pod IP, which skews
-the audit log and lockout accounting. Confirm it from the startup line, which
-echoes the parsed set:
+Both forms are needed until the 1.8 canonicalisation: trust is matched against
+the raw TCP peer address, and the `[::]` bind sees nginx as `::ffff:10.x.x.x`.
+Getting it wrong is a soft failure — `X-Forwarded-For` is silently ignored and
+every login is attributed to the nginx pod IP, skewing the audit log and lockout
+accounting. Info-level logs carry no per-request IP, so the startup line is the
+only evidence:
 
 ```
 http client address info: x-forward-for [ 10.0.0.0/8 ::ffff:10.0.0.0/104 ]
 ```
 
-Also expect every SSO session to be invalidated on this hop: 1.6.0 moved OAuth2
-tokens from fernet to JWE. Use `1.6.4`, not `1.6.0` — 1.6.1 fixed OAuth2 clients
-not loading at startup, and 1.6.3 fixed a legacy config parse regression.
+1.6.0 also moved OAuth2 tokens from fernet to JWE, so every SSO session is
+invalidated on this hop. Use `1.6.4`, not `1.6.0` — 1.6.1 fixed OAuth2 clients
+not loading at startup, 1.6.3 a legacy config parse regression.
 
 ## Preflight (done 2026-10-30)
 
