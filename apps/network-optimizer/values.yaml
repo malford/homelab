@@ -72,7 +72,7 @@ app-template:
           image:
             repository: docker.io/library/influxdb
             # 2.x line - the app needs the v2 API. 3.x is a different engine.
-            tag: 2.10.1-alpine
+            tag: 2.10.3-alpine
           env:
             TZ: America/New_York
             DOCKER_INFLUXDB_INIT_MODE: setup
