@@ -5,7 +5,7 @@ app-template:
         app:
           image:
             repository: docker.io/ollama/ollama
-            tag: 0.40.21
+            tag: 0.40.22
     ui:
       containers:
         app:
