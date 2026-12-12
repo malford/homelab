@@ -1,6 +1,6 @@
 dependencies:
 - name: renovate
   repository: https://docs.renovatebot.com/helm-charts
-  version: 47.27.0
-digest: sha256:05e18978c474a496b471019564e6235248e1c0aa01ebaa0a0ade25efb3bb66bf
-generated: "2026-12-11T17:02:19.177120075Z"
+  version: 47.27.5
+digest: sha256:7a1bee00abc6364da538e7099afe2ebf0b6f52df6568d19f6b66d75b9ab4f925
+generated: "2026-12-12T17:02:33.807369827Z"
