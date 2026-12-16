@@ -9,7 +9,7 @@ app-template:
         init-config:
           image:
             repository: docker.io/library/alpine
-            tag: "3.25.0"
+            tag: "3.25.1"
           securityContext:
             runAsUser: 0
           command:
@@ -25,7 +25,7 @@ app-template:
         main:
           image:
             repository: ghcr.io/openclaw/openclaw
-            tag: "2026.12.12"
+            tag: "2026.12.13"
           env:
             TZ: "America/New_York"
             OPENCLAW_GATEWAY_PORT: "18789"
