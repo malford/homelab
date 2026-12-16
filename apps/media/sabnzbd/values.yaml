@@ -3,7 +3,7 @@ app-template:
     main:
       containers:
         sabnzbd:
-          image: { repository: lscr.io/linuxserver/sabnzbd, tag: 5.2.0 }
+          image: &sabnzbdImage { repository: lscr.io/linuxserver/sabnzbd, tag: 5.2.0 }
           securityContext:
             runAsUser: 0
           env:
@@ -17,6 +17,14 @@ app-template:
             limits:
               cpu: 2000m
               memory: 4Gi
+      initContainers:
+        # sabnzbd.ini lives on the config PVC and SABnzbd marks the proxy keys
+        # protect=True, so git enforces them here on every start.
+        ini-overrides:
+          image: *sabnzbdImage
+          command: ["/usr/bin/env", "python3", "/scripts/apply-ini-overrides.py"]
+          securityContext:
+            runAsUser: 0
   service:
     main:
       controller: main
@@ -50,6 +58,16 @@ app-template:
           sabnzbd:
             - path: /config
               subPath: sabnzbd
+          ini-overrides:
+            - path: /config
+              subPath: sabnzbd
+    scripts:
+      type: configMap
+      name: sabnzbd-ini-overrides
+      advancedMounts:
+        main:
+          ini-overrides:
+            - path: /scripts
     downloads:
       enabled: true
       type: persistentVolumeClaim

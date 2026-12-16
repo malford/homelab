@@ -1,0 +1,12 @@
+{{/*
+Startup patch for sabnzbd.ini, run by the ini-overrides initContainer. The keys
+it enforces are protect=True upstream, so the SABnzbd API cannot set them.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sabnzbd-ini-overrides
+  namespace: {{ .Release.Namespace }}
+data:
+  apply-ini-overrides.py: |
+{{ .Files.Get "files/apply-ini-overrides.py" | indent 4 }}
