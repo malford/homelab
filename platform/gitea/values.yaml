@@ -57,13 +57,6 @@ gitea:
 
   postgresql-ha:
     postgresql:
-      extendedConfiguration: |
-        shared_buffers = 256MB
-        work_mem = 4MB
-        maintenance_work_mem = 32MB
-        max_connections = 50
-        wal_buffers = 8MB
-        effective_cache_size = 512MB
       resources:
         limits:
           memory: 2048Mi
