@@ -32,6 +32,8 @@ gitea:
     admin:
       existingSecret: gitea-admin-secret
     config:
+      database:
+        MAX_OPEN_CONNS: 20
       server:
         LANDING_PAGE: explore
         ROOT_URL: https://git.malford.io
@@ -70,7 +72,7 @@ gitea:
           memory: 1024Mi
           cpu: 250m
     pgpool:
-      numInitChildren: 8
+      numInitChildren: 24
       maxPool: 2
       # Single replica + maxUnavailable:1 means a broken pod is unevictable
       # (disruptionsAllowed 0-0=0) and blocks node drains forever.
