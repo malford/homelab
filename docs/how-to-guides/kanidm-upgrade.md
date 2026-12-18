@@ -36,8 +36,8 @@ SSO downtime.
 
 !!! info "Current position"
 
-    `1.6.4` at DL10 since 2026-12-06 — hop 3 of 8 done, on config v2. Next is
-    `1.7.4`.
+    `1.7.4` at DL11 since 2026-12-17 — hop 4 of 8 done, on config v2. Next is
+    `1.8.6`.
 
 Confirm the latest patch in a minor when you reach it. Renovate's ceiling in
 `renovate.json5` is raised one minor per hop by hand, which is what keeps a
@@ -50,7 +50,7 @@ Hops that need more than a tag bump:
 | 1.4 | OAuth2 strict redirect URI enforcement — cleared 2026-10-30, see preflight |
 | 1.5 | Cookie handling changed — cleared 2026-10-30, no cookie reset was needed |
 | 1.6 | Config v2 — cleared 2026-12-06, see below |
-| 1.7 | OpenSSL to rustls; OAuth2 client IDs forced lowercase (`dex` already is) |
+| 1.7 | OpenSSL to rustls; OAuth2 client IDs forced lowercase — cleared 2026-12-17, `dex` was already lowercase and rustls read the selfsigned RSA PKCS#1 cert fine |
 | 1.8 | IPv4-in-IPv6 address canonicalisation. Recheck the `x-forward-for` CIDRs, and drop the `::ffff:` entry if it becomes redundant |
 | 1.9 | `--output json` removed from `kanidmd`, which breaks `scripts/hacks` (`recover-account --output json`). Fix the script on this hop |
 | 1.10 | Full OpenSSL removal in favour of aws-lc-rs. The `kanidm-selfsigned` cert is `dnsNames: [home.arpa]` with the [issues/1227](https://github.com/kanidm/kanidm/issues/1227) TODO still open, so this is the hop most likely to reject it |
@@ -185,16 +185,45 @@ keeps serving, nothing is scaled, Argo has nothing to fight, and the config is
 still fully validated — TOML parse, unknown or renamed fields, domain/origin
 consistency and TLS readability.
 
+When the hop changes `server.toml`, put the candidate in its own ConfigMap
+(`--from-file=server.toml=<candidate>`) and mount that. When it does not, mount
+the live `kanidm` ConfigMap as-is.
+
 ```sh
-kubectl -n kanidm create configmap kanidm-configtest --from-file=server.toml=<candidate>
-# one-shot pod on the new tag: emptyDir at /data, that ConfigMap at
-# /data/server.toml, kanidm-selfsigned-certificate at /data/{ca.crt,tls.key}
-kubectl -n kanidm run ... --image=docker.io/kanidm/server:<tag> -- kanidmd configtest
+kubectl -n kanidm run kanidm-configtest --restart=Never \
+  --image=docker.io/kanidm/server:<tag> \
+  --overrides='{"spec":{"containers":[{"name":"kanidm-configtest",
+    "image":"docker.io/kanidm/server:<tag>",
+    "command":["kanidmd","configtest"],
+    "volumeMounts":[
+      {"name":"data","mountPath":"/data"},
+      {"name":"config","mountPath":"/data/server.toml","subPath":"server.toml"},
+      {"name":"tls","mountPath":"/data/ca.crt","subPath":"ca.crt"},
+      {"name":"tls","mountPath":"/data/tls.key","subPath":"tls.key"}]}],
+    "volumes":[
+      {"name":"data","emptyDir":{}},
+      {"name":"config","configMap":{"name":"kanidm"}},
+      {"name":"tls","secret":{"secretName":"kanidm-selfsigned-certificate"}}]}}'
+kubectl -n kanidm wait --for=jsonpath='{.status.phase}'=Succeeded pod/kanidm-configtest --timeout=120s
+kubectl -n kanidm logs kanidm-configtest
+kubectl -n kanidm delete pod kanidm-configtest
 ```
+
+Use `command`, not trailing args — the image entrypoint is already `kanidmd`, so
+`-- kanidmd configtest` runs it twice over.
+
+!!! warning "Read the log, do not attach"
+
+    `--rm -i` attaches after the container has started and silently drops the
+    first ~20 lines, including the config echo this check exists for. Run
+    without `--rm`, then `kubectl logs`.
 
 A pass ends in `This config rocks! 🪨`. Check the `Starting kanidm with TEST
 configuration:` line as well — it echoes the config as parsed, which is the only
-way to catch a key that was accepted but not interpreted as intended.
+way to catch a key that was accepted but not interpreted as intended. On a fresh
+scratch database the log also carries a `no such table: id2entry` SQLite ERROR
+and `tls.key has 'everyone' permission bits` — both are normal, the live server
+logs the latter too.
 
 **4. Ship.** Bump `tag:` in `platform/kanidm/values.yaml` together with that
 hop's config change, then let Argo sync:
