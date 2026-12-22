@@ -1,6 +1,6 @@
 dependencies:
 - name: homarr
   repository: oci://ghcr.io/homarr-labs/charts
-  version: 8.47.0
-digest: sha256:df227d9b11744d348d66119fc57a72636dc979174901d58769bb1332d2946612
-generated: "2026-12-20T05:03:42.64105465Z"
+  version: 8.47.1
+digest: sha256:1dea6eb197de4ea43c7a9c24d508b635603dde8ec94ef2370517d711ffa59798
+generated: "2026-12-22T23:02:38.408782593Z"
