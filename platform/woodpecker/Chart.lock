@@ -1,6 +1,6 @@
 dependencies:
 - name: woodpecker
   repository: https://woodpecker-ci.org
-  version: 3.7.8
-digest: sha256:2f2968e0cd3cc8d71f0eb847a9b2b53536e135b732fc768bffd44dbd7f460dd2
-generated: "2026-11-26T17:01:54.575708319Z"
+  version: 4.0.0
+digest: sha256:fee9dde62d8d9187ef3c78c55d971d95a5db93f65b8f06e5ddfab61f761c9e84
+generated: "2026-12-26T05:04:37.0209984Z"
