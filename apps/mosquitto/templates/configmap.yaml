@@ -4,6 +4,10 @@ metadata:
   name: mosquitto-config
   namespace: {{ .Release.Namespace }}
 data:
+  # Staged into an emptyDir at /etc/mosquitto by the init container, which is
+  # the only way to give the acl/passwd files the ownership and mode that
+  # mosquitto 2.1 will require.
+  #
   # Replaces the image's stock config entirely, so anything not a mosquitto
   # built-in default has to be stated here.
   mosquitto.conf: |
@@ -13,8 +17,8 @@ data:
 
     # per_listener_settings stays false, so these apply to both listeners.
     allow_anonymous false
-    password_file /run/mosquitto/passwd
-    acl_file /mosquitto/config/aclfile
+    password_file /etc/mosquitto/passwd
+    acl_file /etc/mosquitto/aclfile
 
     # Cleartext, ClusterIP only - never reaches the LoadBalancer VIP.
     listener 1883

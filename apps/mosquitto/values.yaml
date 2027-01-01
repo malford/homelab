@@ -5,7 +5,10 @@ app-template:
       strategy: Recreate
       initContainers:
         # mosquitto rejects plaintext password files, so hash the generated
-        # passwords at start. No hash is ever committed.
+        # passwords at start. No hash is ever committed. Also stages the
+        # ConfigMap into a writable dir, since a read-only mount cannot be
+        # given the ownership and mode mosquitto 2.1 will require. Staged
+        # outside /mosquitto, which the image entrypoint chowns recursively.
         init-passwd:
           image: &image
             repository: docker.io/library/eclipse-mosquitto
@@ -18,14 +21,23 @@ app-template:
             - -c
             - |
               set -eu
-              f=/run/mosquitto/passwd
-              mosquitto_passwd -c -b "$f" homeassistant "$MQTT_PASSWORD_HOMEASSISTANT"
-              mosquitto_passwd -b "$f" lgtv "$MQTT_PASSWORD_LGTV"
-              chown 1883:1883 "$f"
-              chmod 0600 "$f"
+              d=/etc/mosquitto
+              cp /config-src/mosquitto.conf /config-src/aclfile "$d/"
+              mosquitto_passwd -c -b "$d/passwd" homeassistant "$MQTT_PASSWORD_HOMEASSISTANT"
+              mosquitto_passwd -b "$d/passwd" lgtv "$MQTT_PASSWORD_LGTV"
+              # 2.1 refuses acl/passwd files that are world-readable or not
+              # owned mosquitto:mosquitto.
+              chown 1883:1883 "$d/mosquitto.conf" "$d/aclfile" "$d/passwd"
+              chmod 0600 "$d/aclfile" "$d/passwd"
       containers:
         main:
           image: *image
+          # Entrypoint is kept so it still fixes /mosquitto/data ownership;
+          # only the config path moves.
+          args:
+            - /usr/sbin/mosquitto
+            - -c
+            - /etc/mosquitto/mosquitto.conf
           probes:
             liveness: &probe
               enabled: true
@@ -87,21 +99,22 @@ app-template:
         mosquitto:
           main:
             - path: /mosquitto/data
-    config:
+    config-src:
       type: configMap
       name: mosquitto-config
       advancedMounts:
         mosquitto:
-          main:
-            - path: /mosquitto/config
-    passwd:
+          init-passwd:
+            - path: /config-src
+    # Holds the staged config plus the hashed passwd file.
+    config:
       type: emptyDir
       advancedMounts:
         mosquitto:
           init-passwd:
-            - path: /run/mosquitto
+            - path: /etc/mosquitto
           main:
-            - path: /run/mosquitto
+            - path: /etc/mosquitto
     certs:
       type: secret
       name: mosquitto-tls-certificate
