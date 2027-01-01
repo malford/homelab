@@ -63,6 +63,19 @@
       length: 64
       special: false
 
+# Mosquitto
+# Hashed into a password file by the broker's init container. Alphanumeric -
+# both get pasted into web forms (Home Assistant's MQTT flow, the Glasshouse
+# dashboard on the TV).
+- name: mosquitto.users
+  data:
+    - key: homeassistant
+      length: 32
+      special: false
+    - key: lgtv
+      length: 32
+      special: false
+
 # VolSync / restic
 # WARNING: this password encrypts every backup repository. The generator never
 # rotates an existing key, but if the global-secrets namespace is ever wiped a new

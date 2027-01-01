@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mosquitto-config
+  namespace: {{ .Release.Namespace }}
+data:
+  # Replaces the image's stock config entirely, so anything not a mosquitto
+  # built-in default has to be stated here.
+  mosquitto.conf: |
+    persistence true
+    persistence_location /mosquitto/data/
+    log_dest stdout
+
+    # per_listener_settings stays false, so these apply to both listeners.
+    allow_anonymous false
+    password_file /run/mosquitto/passwd
+    acl_file /mosquitto/config/aclfile
+
+    # Cleartext, ClusterIP only - never reaches the LoadBalancer VIP.
+    listener 1883
+
+    # LAN listener behind the VIP. Cert is reissued by cert-manager; the
+    # cert-reload sidecar SIGHUPs mosquitto to pick it up.
+    listener 8883
+    certfile /certs/tls.crt
+    keyfile /certs/tls.key
+
+  aclfile: |
+    user homeassistant
+    topic readwrite homeassistant/#
+    topic readwrite lgtv/#
+
+    # Glasshouse on the LG TV. Scoped per upstream's security guide: it
+    # publishes its own telemetry plus its discovery branch, and reads only
+    # the commands addressed to it.
+    user lgtv
+    topic write lgtv/#
+    topic read  lgtv/command/#
+    topic write homeassistant/+/lg_tv/#

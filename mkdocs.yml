@@ -65,6 +65,7 @@ nav:
     - how-to-guides/disable-dhcp-proxy-in-dnsmasq.md
     - how-to-guides/media-management.md
     - how-to-guides/home-assistant.md
+    - how-to-guides/mosquitto.md
     - how-to-guides/synology-metrics.md
     - how-to-guides/openclaw.md
     - how-to-guides/kanidm-upgrade.md

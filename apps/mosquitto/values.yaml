@@ -1,0 +1,113 @@
+app-template:
+  controllers:
+    mosquitto:
+      # RWO data PVC: a second pod cannot start alongside the first.
+      strategy: Recreate
+      initContainers:
+        # mosquitto rejects plaintext password files, so hash the generated
+        # passwords at start. No hash is ever committed.
+        init-passwd:
+          image: &image
+            repository: docker.io/library/eclipse-mosquitto
+            tag: "2.0.23"
+          envFrom:
+            - secretRef:
+                name: mosquitto-secret
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              f=/run/mosquitto/passwd
+              mosquitto_passwd -c -b "$f" homeassistant "$MQTT_PASSWORD_HOMEASSISTANT"
+              mosquitto_passwd -b "$f" lgtv "$MQTT_PASSWORD_LGTV"
+              chown 1883:1883 "$f"
+              chmod 0600 "$f"
+      containers:
+        main:
+          image: *image
+          probes:
+            liveness: &probe
+              enabled: true
+              custom: true
+              spec:
+                tcpSocket:
+                  port: 1883
+            readiness: *probe
+        # mosquitto reloads certfile/keyfile on SIGHUP only, and there is no
+        # reloader controller in this cluster.
+        cert-reload:
+          image: *image
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              prev=$(md5sum /certs/tls.crt)
+              while sleep 300; do
+                cur=$(md5sum /certs/tls.crt)
+                if [ "$cur" != "$prev" ]; then
+                  prev=$cur
+                  echo "certificate changed, reloading mosquitto"
+                  pkill -HUP mosquitto
+                fi
+              done
+      pod:
+        # So cert-reload can signal mosquitto.
+        shareProcessNamespace: true
+        securityContext:
+          fsGroup: 1883
+
+  service:
+    app:
+      forceRename: mosquitto
+      controller: mosquitto
+      ports:
+        mqtt:
+          port: 1883
+    # TLS only. Putting 1883 on the VIP too would publish a cleartext listener
+    # to every VLAN that can route to 192.168.5.0/24.
+    tls:
+      controller: mosquitto
+      type: LoadBalancer
+      loadBalancerIP: 192.168.5.231
+      annotations:
+        external-dns.alpha.kubernetes.io/hostname: mqtt.malford.io
+      ports:
+        mqtts:
+          port: 8883
+
+  persistence:
+    data:
+      type: persistentVolumeClaim
+      storageClass: standard-rwo
+      accessMode: ReadWriteOnce
+      size: 1Gi
+      advancedMounts:
+        mosquitto:
+          main:
+            - path: /mosquitto/data
+    config:
+      type: configMap
+      name: mosquitto-config
+      advancedMounts:
+        mosquitto:
+          main:
+            - path: /mosquitto/config
+    passwd:
+      type: emptyDir
+      advancedMounts:
+        mosquitto:
+          init-passwd:
+            - path: /run/mosquitto
+          main:
+            - path: /run/mosquitto
+    certs:
+      type: secret
+      name: mosquitto-tls-certificate
+      advancedMounts:
+        mosquitto:
+          main:
+            - path: /certs
+          cert-reload:
+            - path: /certs
