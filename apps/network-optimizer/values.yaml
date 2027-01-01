@@ -49,7 +49,7 @@ app-template:
         app:
           image:
             repository: ghcr.io/ozark-connect/speedtest
-            tag: 2.12.13
+            tag: 2.13.0
           env:
             TZ: America/New_York
             HOST_NAME: network-optimizer.malford.io
