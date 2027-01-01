@@ -84,7 +84,7 @@ app-template:
       type: LoadBalancer
       loadBalancerIP: 192.168.5.231
       annotations:
-        external-dns.alpha.kubernetes.io/hostname: mqtt.malford.io
+        external-dns.kubernetes.io/hostname: mqtt.malford.io
       ports:
         mqtts:
           port: 8883

@@ -40,7 +40,7 @@ could have been a third. It is not, for two reasons:
 Splitting them is deliberate: a single LoadBalancer carrying both ports would
 publish a cleartext listener to every VLAN that can route to `192.168.5.0/24`.
 
-The VIP's A record comes from the `external-dns.alpha.kubernetes.io/hostname`
+The VIP's A record comes from the `external-dns.kubernetes.io/hostname`
 annotation on `mosquitto-tls` — external-dns runs with `--source=service`. Like
 `ha.malford.io`, `mqtt.malford.io` is a public record pointing at a private
 address, which is what lets `letsencrypt-prod` issue for it over DNS-01 without

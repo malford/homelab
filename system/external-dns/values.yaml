@@ -9,7 +9,9 @@ external-dns:
           name: cloudflare-api-token
           key: value
   extraArgs:
-    - --annotation-filter=external-dns.alpha.kubernetes.io/exclude notin (true)
+    # v0.24.0 ignores the external-dns.alpha.kubernetes.io/ prefix; all
+    # annotations in this repo use the current one.
+    - --annotation-filter=external-dns.kubernetes.io/exclude notin (true)
   interval: 5m
   triggerLoopOnEvent: true
   metrics:

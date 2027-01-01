@@ -12,7 +12,7 @@ apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   annotations:
-    external-dns.alpha.kubernetes.io/target: "homelab-tunnel.example.com"
-    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+    external-dns.kubernetes.io/target: "homelab-tunnel.example.com"
+    external-dns.kubernetes.io/cloudflare-proxied: "true"
 # ...
 ```
